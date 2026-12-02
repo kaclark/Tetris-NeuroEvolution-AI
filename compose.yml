@@ -1,0 +1,6 @@
+services:
+  tetris-ai:
+    build: .
+    ports:
+      - "8282:8282"
+    restart: unless-stopped

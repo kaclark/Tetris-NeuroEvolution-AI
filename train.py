@@ -1,260 +1,172 @@
-import sys
-import random
-import numpy as np
-import PIL
+"""Train placement-scoring NEAT Tetris players and benchmark saved models."""
+
+import argparse
+from multiprocessing import get_context
+from pathlib import Path
 import pickle
+import random
+
 import neat
 
-#NEAT Setup
-number_generations = 10000
-fitness_for_saving = 20
+from placement import best_placement
+from tetris_game import Board, PieceSequence
 
-#Game Setup 
-#Rows and Columns of the grid
-ROW_COUNT = 24
-COLUMN_COUNT = 10
-
-# This sets the WIDTH and HEIGHT of each grid location
-WIDTH = 20
-HEIGHT = 20
-
-tetris_shapes = [
-    [[0, 1, 0],
-     [1, 1, 1]],
-
-    [[0, 2, 2],
-     [2, 2, 0]],
-
-    [[3, 3, 0],
-     [0, 3, 3]],
-
-    [[4, 0, 0],
-     [4, 4, 4]],
-
-    [[0, 0, 5],
-     [5, 5, 5]],
-
-    [[6, 6, 6, 6]],
-
-    [[7, 7],
-     [7, 7]]
-]
-
-def rotate_clockwise(shape):
-    return np.rot90(shape)
-
-def rotate_counter_clockwise(shape):
-    np.rot90(shape)
-    np.rot90(shape)
-    return np.rot90(shape)
-
-def check_collision(board, shape, offset):
-    off_x, off_y = offset
-    for cy, row in enumerate(shape):
-        for cx, cell in enumerate(row):
-            try:
-                if cell and board[cy + off_y][cx + off_x]:
-                    return True
-            except IndexError:
-                pass
-    return False
-    
-def remove_row(board, row):
-    del board[row]
-    return [[0 for i in range(COLUMN_COUNT)]] + board
-
-#moves game peice from being controlled by player to part of the heap
-def join_matrixes(matrix_1, matrix_2, matrix_2_offset):
-    offset_x, offset_y = matrix_2_offset
-    for cy, row in enumerate(matrix_2):
-        for cx, val in enumerate(row):
-            try:
-                matrix_1[cy + offset_y - 1][cx + offset_x] += val
-            except IndexError:
-                pass
-    return matrix_1
+ROOT = Path(__file__).resolve().parent
+CONFIG = ROOT / 'data' / 'PlacementNEAT'
+HEURISTIC_WEIGHTS = (0.76, -0.51, -0.36, -0.18, -0.05, -0.05)
 
 
-def new_board():
-    board = [[0 for x in range(COLUMN_COUNT)] for y in range(ROW_COUNT)]
-    #a row is added at the very bottom for collision checking
-    board += [[1 for x in range(COLUMN_COUNT)]]
+def load_config():
+    return neat.Config(neat.DefaultGenome, neat.DefaultReproduction,
+                       neat.DefaultSpeciesSet, neat.DefaultStagnation, str(CONFIG))
+
+
+def load_network(path):
+    with Path(path).open('rb') as source:
+        model = pickle.load(source)  # Load only models you trust.
+    if not isinstance(model, neat.nn.FeedForwardNetwork):
+        raise ValueError('Expected a saved NEAT feed-forward network')
+    return model
+
+
+def play(network, seed, max_pieces=400, max_ticks=2000):
+    board = Board(PieceSequence(seed))
+    if len(network.input_nodes) == 6 and len(network.output_nodes) == 1:
+        for _ in range(max_pieces):
+            if board.over:
+                break
+            target = best_placement(board, network)
+            if target is None:
+                board.over = True
+                break
+            board.shape, board.x, turn, _ = target
+            board.rotation = turn + 1
+            board.action('hard_drop')
+    elif len(network.input_nodes) == 283 and len(network.output_nodes) == 5:
+        for _ in range(max_ticks):
+            if board.over:
+                break
+            output = network.activate(board.observation())
+            action = max(range(5), key=lambda index: output[index])
+            if output[action] > 0:
+                board.action(('none', 'left', 'right', 'rotate_left', 'rotate_right')[action])
+            board.drop()
+    else:
+        raise ValueError('Unknown Tetris model architecture')
     return board
 
-#No graphics are generated
-class Tetris:
-    
-    def __init__(self):
-       
-        self.board = None
-        self.game_over = False
-        self.score = 0
-        self.setup()
-        
-    
-    def new_stone(self):
-        self.stone = random.choice(tetris_shapes)
-        self.stone_x = int(COLUMN_COUNT / 2 - len(self.stone[0]) / 2)
-        self.stone_y = 0
 
-        #Sets the number for the input for the AI that represents which shape is active
-        if self.stone[0][0] != 0:
-            self.shape = self.stone[0][0]
+def evaluate(network, seeds, max_pieces, max_ticks=2000):
+    boards = [play(network, seed, max_pieces, max_ticks) for seed in seeds]
+    return (sum(board.score for board in boards) / len(boards),
+            sum(board.placed for board in boards) / len(boards),
+            sum(board.over for board in boards) / len(boards))
+
+
+def genome_fitness(genome, config, seeds, max_pieces):
+    network = neat.nn.FeedForwardNetwork.create(genome, config)
+    boards = [play(network, seed, max_pieces) for seed in seeds]
+    # Cleared lines lead fitness; pieces and clean stacks break close ties.
+    return sum(board.score + board.placed * 0.02 -
+               sum(cell != 0 for row in board.cells for cell in row) * 0.00001
+               for board in boards) / len(boards)
+
+
+def seed_population(population, config):
+    """Start NEAT near a working linear placement policy, then evolve it."""
+    for genome in population.population.values():
+        for index, weight in enumerate(HEURISTIC_WEIGHTS, start=1):
+            connection = genome.connections[(-index, 0)]
+            connection.weight = weight + random.gauss(0, abs(weight) * 0.28 + 0.02)
+            connection.enabled = True
+        genome.nodes[0].bias = 0.0
+    first = next(iter(population.population.values()))
+    for index, weight in enumerate(HEURISTIC_WEIGHTS, start=1):
+        first.connections[(-index, 0)].weight = weight
+    return neat.nn.FeedForwardNetwork.create(first, config)
+
+
+def train(args):
+    random.seed(args.seed)
+    config = load_config()
+    if args.population:
+        config.pop_size = args.population
+    population = neat.Population(config)
+    population.add_reporter(neat.StdOutReporter(True))
+    seed_network = seed_population(population, config)
+    validation = [args.seed + 1_000_000 + i for i in range(args.validation_games)]
+    best_network = seed_network
+    best_score = evaluate(seed_network, validation, args.max_pieces)[0]
+    print(f'Seed policy: {best_score:.1f} validation lines/game')
+    generation = 0
+
+    def evaluate_generation(genomes, current_config):
+        nonlocal generation, best_network, best_score
+        seeds = [args.seed + generation * args.games + i for i in range(args.games)]
+        tasks = [(genome, current_config, seeds, args.max_pieces) for _, genome in genomes]
+        if pool is None:
+            fitnesses = [genome_fitness(*task) for task in tasks]
         else:
-            self.shape = self.stone[1][1]
+            fitnesses = pool.starmap(genome_fitness, tasks)
+        for (_, genome), fitness in zip(genomes, fitnesses):
+            genome.fitness = fitness
+        champion = max((genome for _, genome in genomes), key=lambda item: item.fitness)
+        network = neat.nn.FeedForwardNetwork.create(champion, current_config)
+        score = evaluate(network, validation, args.max_pieces)[0]
+        if score > best_score:
+            best_network, best_score = network, score
+            print(f'New validation best: {score:.1f} lines/game')
+        generation += 1
 
-        self.rotation = 1
-
-        #Ends game if top of board is collided into
-        if check_collision(self.board, self.stone, (self.stone_x, self.stone_y)):
-            self.game_over = True
-    
-    def setup(self):
-        self.board = new_board()
-        self.new_stone()
-
-    def drop(self):
-        self.stone_y += 1
-        if check_collision(self.board, self.stone, (self.stone_x, self.stone_y)):
-            self.board = join_matrixes(self.board, self.stone, (self.stone_x, self.stone_y))
-            while True:
-                for i, row in enumerate(self.board[:-1]):
-                    #if row full(Zeros represent empty space)
-                    if 0 not in row:
-                        self.board = remove_row(self.board, i)
-                        self.score += 1
-                        break
-                else:
-                    break
-            self.new_stone()
-
-    def rotate_stone(self):
-            new_stone = rotate_clockwise(self.stone)
-            if not check_collision(self.board, new_stone, (self.stone_x, self.stone_y)):
-                self.stone = new_stone
-                #Tracks the rotation of the shape for the AI input
-                if self.rotation == 4:
-                    self.rotation = 1
-                else:
-                    self.rotation += 1
-
-    def rotate_stone_counter_clockwise(self):
-        new_stone = rotate_counter_clockwise(self.stone)
-        if not check_collision(self.board, new_stone, (self.stone_x, self.stone_y)):
-            self.stone = new_stone
-            if self.rotation == 1:
-                self.rotation = 4
-            else:
-                self.rotation -= 1
-
-    def move(self, delta_x):
-        new_x = self.stone_x + delta_x
-        if new_x < 0:
-            new_x = 0
-        if new_x > COLUMN_COUNT - len(self.stone[0]):
-            new_x = COLUMN_COUNT - len(self.stone[0])
-        if not check_collision(self.board, self.stone, (new_x, self.stone_y)):
-            self.stone_x = new_x
-
-    def output_board(self):
-        pixels = []
-        for row in range(len(self.board) -1):#leaves out the pre-populated bottom row
-            for column in range(len(self.board[0])):
-                if self.board[row][column] != 0:
-                    value = 1
-                else:
-                    value = 0
-                pixels.append(value)
-        return pixels
-
-    def output_shape(self):
-        shape_list = [0,0,0,0,0,0,0]
-        shape_list[self.shape - 1] = 1
-        return shape_list
-
-    def output_rotation(self):
-        rotation_list = [0,0,0,0]
-        rotation_list[self.rotation - 1] = 1
-        return rotation_list
-
-    def output_shape_location(self):
-        #Scales the number from a small fraction to 1
-        x_locations = [0,0,0,0,0,0,0,0,0]
-        y_locations = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-        x_locations[self.stone_x - 1] = 1
-        y_locations[self.stone_y - 1] = 1
-        locations = []
-        locations.extend(x_locations)
-        locations.extend(y_locations)
-        return locations
-
-    #The outputs are as follows: Current Shape, Shape Location, Shape Rotation, Grid Data 
-    #Inputs to the AI
-    def output_info(self):
-        outputs = []
-        outputs.extend(self.output_shape())
-        outputs.extend(self.output_rotation())
-        outputs.extend(self.output_shape_location())
-        outputs.extend(self.output_board())
-        return outputs
-
-    def calculate_fitness(self):
-        #Give partial credit for rows with 2 or more peices at end of game
-        fitness = 0
-        for row in range(len(self.board) -1):#leaves out the pre-populated bottom row
-            total = 0
-            for column in range(len(self.board[0])):
-                if self.board[row][column] != 0:
-                    total += 1
-            if(total >= 5):
-                fitness += (total / COLUMN_COUNT )
-        #Bonus points for actually clearing rows
-        fitness += self.score * 2
-        return fitness
-
-    #The AI can output 0 - 4. If zero, it does nothing
-    def play_ai(self, input):
-        if input == 1:
-            self.move(-1)
-        elif input == 2:
-            self.move(1)
-        elif input == 3:
-            self.rotate_stone()
-        elif input == 4:
-            self.rotate_stone_counter_clockwise()
+    if args.workers > 1:
+        with get_context('fork').Pool(args.workers) as pool:
+            population.run(evaluate_generation, args.generations)
+    else:
+        pool = None
+        population.run(evaluate_generation, args.generations)
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open('wb') as file:
+        pickle.dump(best_network, file)
+    held_out = [args.seed + 2_000_000 + i for i in range(args.held_out_games)]
+    lines, pieces, topouts = evaluate(best_network, held_out, args.max_pieces)
+    print(f'Saved {output}; held-out: {lines:.1f} lines/game, {pieces:.1f} pieces/game, '
+          f'{topouts:.0%} top-outs over {len(held_out)} games')
 
 
-def eval_genomes(genomes,config):
-    #Run the game for player of the population
-    #And create a neural network for each player
-    for genome_id, genome in genomes:
-        genome.fitness = 0
-        #Generate a neural network
-        net = neat.nn.FeedForwardNetwork.create(genome,config)
-        #Start a new game
-        game = Tetris()
-        while (not game.game_over and not game.score > 15):
-            game.drop()
-            nnInput = game.output_info()
-            output = net.activate(nnInput)
-            max_index = 0
-            max = 0
-            for d in range(len(output)):  
-                if output[d] > max:
-                    max = output[d]
-                    max_index = d
-            #Feed the highest output index to the game
-            game.play_ai(max_index)
-        #if this player did well, go ahead and save them for running
-        if game.calculate_fitness() >= fitness_for_saving:
-            with open("./data/legend.pickle", "wb") as pickle_out:
-                pickle.dump(net, pickle_out) 
-        genome.fitness = game.calculate_fitness()
-    
-if __name__ == "__main__":
-    #Setup NEAT
-    config = neat.Config(neat.DefaultGenome,neat.DefaultReproduction,neat.DefaultSpeciesSet,neat.DefaultStagnation,'./data/TetrisNEAT')
-    p = neat.Population(config)
-    p.add_reporter(neat.StdOutReporter(False))
-    stats = neat.StatisticsReporter()
-    winner = p.run(eval_genomes,number_generations)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    training = sub.add_parser('train', help='evolve a placement model')
+    training.add_argument('--generations', type=int, default=20)
+    training.add_argument('--games', type=int, default=2, help='training games per genome')
+    training.add_argument('--validation-games', type=int, default=3)
+    training.add_argument('--held-out-games', type=int, default=10)
+    training.add_argument('--population', type=int)
+    training.add_argument('--workers', type=int, default=4)
+    training.add_argument('--max-pieces', type=int, default=200)
+    training.add_argument('--seed', type=int, default=42)
+    training.add_argument('--output', default=str(ROOT / 'data' / 'champion.pickle'))
+    testing = sub.add_parser('evaluate', help='measure a saved model on seeded games')
+    testing.add_argument('--model', default=str(ROOT / 'data' / 'champion.pickle'))
+    testing.add_argument('--games', type=int, default=100)
+    testing.add_argument('--max-pieces', type=int, default=400)
+    testing.add_argument('--max-ticks', type=int, default=2000)
+    testing.add_argument('--seed', type=int, default=9001)
+    args = parser.parse_args()
+    if args.command == 'train':
+        if min(args.generations, args.games, args.validation_games, args.held_out_games,
+               args.workers, args.max_pieces, args.population or 1) < 1:
+            parser.error('all counts must be positive')
+        train(args)
+    else:
+        if min(args.games, args.max_pieces, args.max_ticks) < 1:
+            parser.error('all counts must be positive')
+        seeds = [args.seed + i for i in range(args.games)]
+        lines, pieces, topouts = evaluate(load_network(args.model), seeds, args.max_pieces, args.max_ticks)
+        print(f'{lines:.1f} lines/game, {pieces:.1f} pieces/game, {topouts:.0%} top-outs '
+              f'over {args.games} held-out games')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b2b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>Tetris-AI</title>
+  <link rel="stylesheet" href="style.css?v=BUILD_VERSION">
+</head>
+<body>
+  <main class="shell">
+    <div class="play-layout">
+      <section class="arena" aria-label="Side by side Tetris boards">
+        <article class="player-panel human">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">PLAYER 01</span><h2>Human</h2></div>
+            <div class="panel-meta"><div class="panel-score"><strong id="human-score">0</strong><small>LINES</small></div><span class="badge" id="human-badge">Ready</span></div>
+          </div>
+          <div class="board-slot"><div class="board-wrap"><canvas id="human-board" width="300" height="720" aria-label="Your Tetris board"></canvas><div id="human-overlay" class="overlay">Press Start match</div></div></div>
+          <div class="panel-footer"><span>Pieces placed <strong id="human-pieces">0</strong></span><span>Next <strong id="human-next">—</strong></span></div>
+        </article>
+        <article class="player-panel ai">
+          <div class="panel-heading">
+            <div><span class="panel-kicker">PLAYER 02</span><h2>NEAT model</h2></div>
+            <div class="panel-meta"><div class="panel-score"><strong id="ai-score">0</strong><small>LINES</small></div><span class="badge" id="ai-badge">Ready</span></div>
+          </div>
+          <div class="board-slot"><div class="board-wrap"><canvas id="ai-board" width="300" height="720" aria-label="NEAT model Tetris board"></canvas><div id="ai-overlay" class="overlay">Waiting to start</div></div></div>
+          <div class="panel-footer"><span>Pieces placed <strong id="ai-pieces">0</strong></span><span>Next <strong id="ai-next">—</strong></span></div>
+        </article>
+      </section>
+      <aside class="side-rail">
+        <section class="bottom-panel" aria-label="Match controls">
+          <div class="match-controls">
+            <div class="match-message"><strong id="lead">Ready to play</strong><span id="status" role="status">Loading game…</span><span id="seed" class="visually-hidden">Equal piece sequence</span></div>
+            <button id="new-game" class="primary" disabled>Start match</button>
+          </div>
+          <div class="controls"><h3>Controls</h3><p><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> rotate · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>P</kbd> pause</p>
+            <div class="touch-controls" aria-label="Touch joypad">
+              <button class="pad-up" data-move="rotate_left" aria-label="Rotate counterclockwise">↑</button>
+              <button class="pad-left" data-move="left" aria-label="Move left">←</button>
+              <button class="pad-rotate" data-move="rotate_right" aria-label="Rotate clockwise">↻</button>
+              <button class="pad-right" data-move="right" aria-label="Move right">→</button>
+              <button class="pad-down" data-move="down" aria-label="Soft drop">↓</button>
+            </div>
+            <button class="pad-drop" data-move="hard_drop" aria-label="Hard drop">Drop</button>
+          </div>
+          <div class="settings">
+            <button id="settings-toggle" class="icon-button" type="button" aria-label="Game settings" aria-controls="settings-menu" aria-expanded="false" title="Game settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M19.4 4.6l-2.8 2.8M7.4 16.6l-2.8 2.8"/></svg>
+            </button>
+            <button id="pause" class="icon-button" type="button" aria-label="Pause match" title="Pause match" disabled>
+              <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+              <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+            </button>
+            <div id="settings-menu" class="settings-menu" hidden><label for="speed">Gravity speed</label><select id="speed"><option value="260">Relaxed</option><option value="180" selected>Standard</option><option value="110">Fast</option></select></div>
+          </div>
+        </section>
+        <p id="error" class="error" hidden></p>
+        <footer>Both players receive the same seeded pieces. Score counts cleared lines. The NEAT player acts once per gravity tick.</footer>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="app.js?v=BUILD_VERSION"></script>
+</body>
+</html>

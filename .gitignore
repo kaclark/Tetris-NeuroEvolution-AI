@@ -1,2 +1,8 @@
-
 *.pyc
+__pycache__/
+dist/
+.venv/
+*.pickle
+!data/legend.pickle
+!data/champion.pickle
+models/
