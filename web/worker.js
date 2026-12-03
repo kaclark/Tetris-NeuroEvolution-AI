@@ -60,7 +60,7 @@ self.onmessage = async ({ data: { id, command } }) => {
     if (command.speed) speed = command.speed;
     const state = execute(command);
     self.postMessage({ type: "response", id, state });
-    if (command.command !== "move") schedule(state);
+    if (command.command !== "move" && command.command !== "soft_drop") schedule(state);
   } catch (error) {
     self.postMessage({ type: "response", id, error: error.message });
   }

@@ -129,6 +129,7 @@ class Match:
         self.ai_target_index = -1
         self.seed = None
         self.paused = False
+        self.human_soft_drop = False
         self.started = False
         self.tick_count = 0
         self.human = None
@@ -140,6 +141,7 @@ class Match:
         self.human = Board(sequence)
         self.ai = Board(sequence)
         self.paused = False
+        self.human_soft_drop = False
         self.started = True
         self.tick_count = 0
         self.ai_target_index = -1
@@ -176,7 +178,11 @@ class Match:
                 else:
                     self.ai.drop()
         if not self.human.over and self.human.placed < MATCH_PIECES:
-            self.human.drop()
+            piece_index = self.human.index
+            for _ in range(4 if self.human_soft_drop else 1):
+                self.human.drop()
+                if self.human.over or self.human.index != piece_index:
+                    break
         self.tick_count += 1
         return self.state()
 
@@ -193,6 +199,16 @@ class Match:
             self.step()
         elif command == 'pause' and self.started and not self.finished:
             self.paused = not self.paused
+            self.human_soft_drop = False
+        elif command == 'soft_drop':
+            active = request.get('active')
+            if not isinstance(active, bool):
+                raise ValueError('Soft drop requires an active flag')
+            allowed = self.started and not self.paused and not self.finished and not self.human.over and self.human.placed < MATCH_PIECES
+            was_held = self.human_soft_drop
+            self.human_soft_drop = active if allowed else False
+            if self.human_soft_drop and not was_held:
+                self.human.action('down')
         elif command == 'move' and self.started and not self.paused and not self.finished and self.human.placed < MATCH_PIECES and not self.human.over:
             if request.get('move') not in ('left', 'right', 'rotate_left', 'rotate_right', 'down', 'hard_drop'):
                 raise ValueError('Unknown move')
@@ -205,5 +221,6 @@ class Match:
         lead = 0 if not self.started else self.human.score - self.ai.score
         return {'started': self.started, 'paused': self.paused, 'finished': self.finished,
                 'seed': self.seed, 'ticks': self.tick_count, 'lead': lead, 'piece_limit': MATCH_PIECES,
+                'soft_drop': self.human_soft_drop,
                 'human': self.human.state() if self.started else None,
                 'ai': self.ai.state() if self.started else None}

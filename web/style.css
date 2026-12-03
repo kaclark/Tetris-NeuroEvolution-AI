@@ -57,6 +57,7 @@ kbd { font: 700 11px inherit; background: #273e59; border: 1px solid #53708c; bo
 .touch-controls .pad-rotate { grid-column: 2; grid-row: 2; background: #365879; color: #fff; }
 .touch-controls .pad-right { grid-column: 3; grid-row: 2; }
 .touch-controls .pad-down { grid-column: 2; grid-row: 3; }
+.touch-controls .pad-down.pressed { background: #365879; border-color: #77b7df; }
 .pad-drop { display: none; font-size: 11px; background: #286551; border-color: #4aaf8b; }
 .error { color: #ffd5d5; background: #5a2735; border-radius: 8px; padding: 8px; margin: 0; }
 .side-rail footer { margin-top: auto; color: #7894a9; font-size: 10px; line-height: 1.4; text-align: left; }

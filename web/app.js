@@ -96,8 +96,19 @@ worker.onmessage = ({ data }) => {
   }
 };
 function send(command) { request(command).catch((cause) => error(cause.message)); }
-$("new-game").onclick = () => { if (ready) send({ command: "start", speed: Number($("speed").value) }); };
-$("pause").onclick = () => send({ command: "pause" });
+let downHeld = false;
+function setSoftDrop(active) {
+  if (downHeld === active) return;
+  downHeld = active;
+  document.querySelector(".pad-down").classList.toggle("pressed", active);
+  send({ command: "soft_drop", active });
+}
+$("new-game").onclick = () => {
+  downHeld = false;
+  document.querySelector(".pad-down").classList.remove("pressed");
+  if (ready) send({ command: "start", speed: Number($("speed").value) });
+};
+$("pause").onclick = () => { setSoftDrop(false); send({ command: "pause" }); };
 function closeSettings() {
   $("settings-menu").hidden = true;
   $("settings-toggle").setAttribute("aria-expanded", "false");
@@ -114,20 +125,38 @@ $("speed").onchange = () => {
   if (state?.started) send({ command: "state", speed: Number($("speed").value) });
   closeSettings();
 };
-const keyMoves = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "rotate_left", ArrowDown: "down", " ": "hard_drop" };
+const keyMoves = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "rotate_left", " ": "rotate_left", Enter: "hard_drop" };
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("settings-menu").hidden) { closeSettings(); return; }
   if (event.target instanceof HTMLSelectElement) return;
-  if (keyMoves[event.key]) {
+  if (event.key === "ArrowDown") {
     event.preventDefault();
+    if (state?.started && !state.paused && !state.human.done) setSoftDrop(true);
+  } else if (keyMoves[event.key]) {
+    event.preventDefault();
+    if (event.repeat && [" ", "ArrowUp", "Enter"].includes(event.key)) return;
     if (state?.started && !state.paused && !state.human.done) send({ command: "move", move: keyMoves[event.key] });
-  } else if (event.key.toLowerCase() === "p" && state?.started && !state.finished) send({ command: "pause" });
+  } else if (event.key.toLowerCase() === "p" && state?.started && !state.finished) { setSoftDrop(false); send({ command: "pause" }); }
 });
+document.addEventListener("keyup", (event) => {
+  if (event.key === "ArrowDown") { event.preventDefault(); setSoftDrop(false); }
+});
+window.addEventListener("blur", () => setSoftDrop(false));
 document.querySelectorAll("[data-move]").forEach((button) => {
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();
-    if (state?.started && !state.paused && !state.human.done) send({ command: "move", move: button.dataset.move });
+    if (!state?.started || state.paused || state.human.done) return;
+    if (button.dataset.move === "down") {
+      button.setPointerCapture(event.pointerId);
+      setSoftDrop(true);
+    } else {
+      send({ command: "move", move: button.dataset.move });
+    }
   });
+  if (button.dataset.move === "down") {
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
+      button.addEventListener(name, () => setSoftDrop(false));
+  }
 });
 drawBoard("human-board", null);
 drawBoard("ai-board", null);

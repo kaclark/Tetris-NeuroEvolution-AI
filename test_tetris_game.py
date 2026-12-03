@@ -1,5 +1,6 @@
 """Regression checks for the browser match and saved-model compatibility."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -83,6 +84,25 @@ class TetrisMatchTests(unittest.TestCase):
         legacy = load_network(Path(__file__).parent / 'data' / 'legend.pickle')
         self.assertGreater(evaluate(champion, seeds, MATCH_PIECES)[0],
                            evaluate(legacy, seeds, MATCH_PIECES)[0] + 10)
+
+    def test_counterclockwise_rotation_stays_in_place(self):
+        board = Board(PieceSequence(42))
+        board.shape = SHAPES[0]
+        before = (board.x, board.y)
+        board.action('rotate_left')
+        self.assertEqual(board.shape, rotated(SHAPES[0], 1))
+        self.assertEqual((board.x, board.y), before)
+
+    def test_holding_down_speeds_fall_until_release(self):
+        match = Match(self.champion)
+        match.start(42)
+        match.command(json.dumps({'command': 'soft_drop', 'active': True}))
+        self.assertEqual(match.human.y, 1)
+        match.step()
+        self.assertEqual(match.human.y, 5)
+        match.command(json.dumps({'command': 'soft_drop', 'active': False}))
+        match.step()
+        self.assertEqual(match.human.y, 6)
 
 
 if __name__ == '__main__':
