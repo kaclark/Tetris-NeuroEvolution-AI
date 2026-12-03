@@ -18,10 +18,12 @@
         <article class="player-panel human">
           <div class="panel-heading">
             <div><span class="panel-kicker">PLAYER 01</span><h2>Human</h2></div>
-            <div class="panel-meta"><div class="panel-score"><strong id="human-score">0</strong><small>LINES</small></div><span class="badge" id="human-badge">Ready</span></div>
+            <div class="panel-meta"><div class="panel-score"><strong id="human-score">0</strong><small>LINES</small></div><span class="badge" id="human-badge">Ready</span>
+              <aside class="next-panel" aria-label="Your next piece"><span>NEXT</span><canvas id="human-next" width="96" height="96" aria-label="Next piece preview"></canvas></aside>
+            </div>
           </div>
           <div class="board-slot"><div class="board-wrap"><canvas id="human-board" width="300" height="720" aria-label="Your Tetris board"></canvas><div id="human-overlay" class="overlay">Press Start match</div></div></div>
-          <div class="panel-footer"><span>Pieces placed <strong id="human-pieces">0</strong></span><span>Next <strong id="human-next">—</strong></span></div>
+          <div class="panel-footer"><span>Pieces placed <strong id="human-pieces">0</strong></span></div>
         </article>
         <article class="player-panel ai">
           <div class="panel-heading">
@@ -29,7 +31,7 @@
             <div class="panel-meta"><div class="panel-score"><strong id="ai-score">0</strong><small>LINES</small></div><span class="badge" id="ai-badge">Ready</span></div>
           </div>
           <div class="board-slot"><div class="board-wrap"><canvas id="ai-board" width="300" height="720" aria-label="NEAT model Tetris board"></canvas><div id="ai-overlay" class="overlay">Waiting to start</div></div></div>
-          <div class="panel-footer"><span>Pieces placed <strong id="ai-pieces">0</strong></span><span>Next <strong id="ai-next">—</strong></span></div>
+          <div class="panel-footer"><span>Pieces placed <strong id="ai-pieces">0</strong></span></div>
         </article>
       </section>
       <aside class="side-rail">

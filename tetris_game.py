@@ -106,9 +106,11 @@ class Board:
         return shape + rotation + x + y + grid
 
     def state(self):
+        next_piece = self.pieces[self.index]
         return {'cells': self.cells, 'shape': self.shape, 'x': self.x, 'y': self.y,
                 'score': self.score, 'placed': self.placed, 'over': self.over,
-                'done': self.over or self.placed >= MATCH_PIECES, 'next': self.pieces[self.index]}
+                'done': self.over or self.placed >= MATCH_PIECES,
+                'next': next_piece, 'next_shape': SHAPES[next_piece]}
 
 
 class PieceSequence:

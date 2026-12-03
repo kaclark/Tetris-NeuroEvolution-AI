@@ -60,18 +60,47 @@ function block(ctx, x, y, value) {
   ctx.fillStyle = "#07101e40";
   ctx.fillRect(px + 3, py + 25, 24, 3);
 }
+function drawNextPiece(board) {
+  const canvas = $("human-next");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!board) {
+    canvas.setAttribute("aria-label", "Next piece preview");
+    return;
+  }
+  const filled = [];
+  board.next_shape.forEach((row, y) => row.forEach((value, x) => {
+    if (value) filled.push({ x, y, value });
+  }));
+  const minX = Math.min(...filled.map((cell) => cell.x));
+  const minY = Math.min(...filled.map((cell) => cell.y));
+  const width = Math.max(...filled.map((cell) => cell.x)) - minX + 1;
+  const height = Math.max(...filled.map((cell) => cell.y)) - minY + 1;
+  const size = Math.floor(Math.min(22, 88 / width, 88 / height));
+  const left = (canvas.width - width * size) / 2;
+  const top = (canvas.height - height * size) / 2;
+  for (const { x, y, value } of filled) {
+    const px = left + (x - minX) * size;
+    const py = top + (y - minY) * size;
+    ctx.fillStyle = palette[value];
+    ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+    ctx.fillStyle = "#ffffff40";
+    ctx.fillRect(px + 3, py + 3, size - 6, 3);
+  }
+  canvas.setAttribute("aria-label", "Next piece: " + names[board.next]);
+}
 function render(next) {
   state = next;
   for (const [side, board] of [["human", state.human], ["ai", state.ai]]) {
     drawBoard(`${side}-board`, board);
     $(`${side}-score`).textContent = board?.score ?? 0;
     $(`${side}-pieces`).textContent = board?.placed ?? 0;
-    $(`${side}-next`).textContent = board ? names[board.next] : "—";
     $(`${side}-badge`).textContent = board?.done ? "Finished" : state.paused ? "Paused" : state.started ? "Playing" : "Ready";
     const overlay = $(`${side}-overlay`);
     overlay.hidden = state.started && !board.done && !state.paused;
     overlay.textContent = !state.started ? side === "human" ? "Press Start match" : "Waiting to start" : state.paused ? "Paused" : board.done ? board.over ? "Game over" : "Run complete" : "";
   }
+  drawNextPiece(state.human);
   $("seed").textContent = state.started ? `Seed ${state.seed} · same pieces` : "Equal piece sequence";
   $("lead").textContent = !state.started ? "Ready to play" : state.finished ? state.lead > 0 ? "You win!" : state.lead < 0 ? "NEAT wins" : "It's a tie" : state.lead > 0 ? `You lead by ${state.lead}` : state.lead < 0 ? `NEAT leads by ${-state.lead}` : "Scores tied";
   $("new-game").textContent = state.started ? "New match" : "Start match";
